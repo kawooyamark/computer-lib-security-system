@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>School Computer Lab Monitor</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            background: #e3f2fd;
+            color: #0d2b45;
+            max-width: 850px;
+            margin: 20px auto;
+            padding: 10px;
+        }
+
+        h1 {
+            color: #1565c0;
+            margin-bottom: 5px;
+        }
+
+        .stats {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .stat-card {
+            flex: 1;
+            background: #1976d2;
+            color: #fff;
+            padding: 12px;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .stat-card.alert {
+            background: #d32f2f;
+        }
+
+        .stat-card strong {
+            font-size: 1.4rem;
+            display: block;
+        }
+
+        .grid {
+            display: flex;
+            gap: 15px;
+        }
+
+        .box {
+            flex: 1;
+            background: #fff;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 6px;
+            border: 1px solid #90caf9;
+        }
+
+        h3 {
+            margin-top: 0;
+            color: #1565c0;
+        }
+
+        input,
+        select,
+        button {
+            padding: 7px;
+            margin: 4px 2px;
+            border: 1px solid #90caf9;
+            border-radius: 4px;
+        }
+
+        button {
+            background: #1976d2;
+            color: #fff;
+            border: none;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #0d47a1;
+        }
+
+        button.clear {
+            background: #2e7d32;
+            font-size: 0.8rem;
+        }
+
+        button.del {
+            background: #d32f2f;
+            font-size: 0.8rem;
+        }
+
+        .badge {
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 0.8rem;
+            color: #fff;
+        }
+
+        .Available {
+            background: #2e7d32;
+        }
+
+        .Active {
+            background: #0288d1;
+        }
+
+        .Flagged {
+            background: #d32f2f;
+        }
+
+        ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        li {
+            padding: 8px 0;
+            border-bottom: 1px solid #e3f2fd;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .misuse-row {
+            background: #ffebee;
+            padding: 8px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Smart School Computer Lab Monitor</h1>
+    <p>Oversee student computer sessions, detect misuse automatically, and optimize lab usage.</p>
+
+    <!-- LIVE LAB METRICS -->
+    <div class="stats">
+        <div class="stat-card"><strong id="statTotal">0</strong>Total PCs</div>
+        <div class="stat-card"><strong id="statActive">0</strong>Active Sessions</div>
+        <div class="stat-card alert"><strong id="statFlagged">0</strong>Flagged Misuse</div>
+        <div class="stat-card"><strong id="statFocus">100%</strong>Lab Focus Score</div>
+    </div>
+
+    <div class="grid">
+        <!-- REGISTER LAB COMPUTER -->
+        <div class="box">
+            <h3>1. Register Lab Computer</h3>
+            <input id="pcName" placeholder="PC Name (e.g. PC-01)" />
+            <input id="labRoom" placeholder="Lab (e.g. ICT Lab A)" value="ICT Lab A" />
+            <button onclick="addPC()">Add PC</button>
+        </div>
+
+        <!-- REPORT / SIMULATE STUDENT ACTIVITY -->
+        <div class="box">
+            <h3>2. Log Student Computer Activity</h3>
+            <select id="pcSelect"></select>
+            <input id="studentName" placeholder="Student Name" />
+            <input id="studentClass" placeholder="Class (e.g. S.4B)" style="width: 90px;" />
+            <input id="appUrl" placeholder="App or URL (e.g. Python IDLE or TikTok)" style="width: 240px;" />
+            <button onclick="logActivity()">Log Activity</button>
+        </div>
+    </div>
+
+    <div class="grid">
+        <!-- LIVE LAB COMPUTERS OVERVIEW -->
+        <div class="box">
+            <h3>Live Lab Computers</h3>
+            <ul id="pcList"></ul>
+        </div>
+
+        <!-- BLOCKED MISUSE KEYWORDS -->
+        <div class="box">
+            <h3>Blocked Misuse Keywords</h3>
+            <input id="ruleKeyword" placeholder="Keyword (e.g. steam)" />
+            <input id="ruleCategory" placeholder="Category (e.g. Gaming)" style="width: 110px;" />
+            <button onclick="addRule()">Block</button>
+            <p id="rulesText" style="font-size: 0.9rem; color: #1565c0;"></p>
+        </div>
+    </div>
+
+    <!-- ACTIVITY & MISUSE LOGS -->
+    <div class="box">
+        <h3>
+            Student Activity Feed
+            <label style="font-size: 0.85rem; font-weight: normal; margin-left: 12px;">
+                <input type="checkbox" id="filterMisuse" onchange="loadLogs()" /> Show Misuse Alerts Only
+            </label>
+        </h3>
+        <ul id="logList"></ul>
+    </div>
+
+    <script>
+        async function refreshAll() {
+            await loadStats();
+            await loadPCs();
+            await loadLogs();
+            await loadRules();
+        }
+
+        async function loadStats() {
+            const s = await (await fetch("/logs/stats")).json();
+            document.getElementById("statTotal").textContent = s.total_pcs;
+            document.getElementById("statActive").textContent = s.active_pcs;
+            document.getElementById("statFlagged").textContent = s.flagged_pcs;
+            document.getElementById("statFocus").textContent = s.lab_focus_score_percent + "%";
+        }
+
+        async function loadPCs() {
+            const pcs = await (await fetch("/computers/")).json();
+            const list = document.getElementById("pcList");
+            const select = document.getElementById("pcSelect");
+            list.innerHTML = select.innerHTML = "";
+
+            pcs.forEach(pc => {
+                select.innerHTML += `<option value="${pc.id}">${pc.pc_name} (${pc.lab_room})</option>`;
+                list.innerHTML += `
+          <li>
+            <div>
+              <strong>${pc.pc_name}</strong> (${pc.lab_room})
+              <span class="badge ${pc.status}">${pc.status}</span><br/>
+              <small>Student: ${pc.current_student || "None"}</small>
+            </div>
+            <div>
+              <button class="clear" onclick="resetPC(${pc.id})">Reset PC</button>
+              <button class="del" onclick="deletePC(${pc.id})">X</button>
+            </div>
+          </li>`;
+            });
+        }
+
+        async function loadLogs() {
+            const onlyMisuse = document.getElementById("filterMisuse").checked;
+            const logs = await (await fetch(`/logs/?misuse_only=${onlyMisuse}`)).json();
+            const list = document.getElementById("logList");
+            list.innerHTML = "";
+
+            logs.forEach(l => {
+                list.innerHTML += `
+          <li class="${l.is_misuse ? 'misuse-row' : ''}">
+            <div>
+              <strong>${l.student_name} (${l.student_class})</strong> on PC #${l.computer_id}
+              opened <strong>${l.app_or_url}</strong>
+              ${l.is_misuse ? `<br/><small style="color:#d32f2f;">ALERT: ${l.alert_reason}</small>` : ""}
+            </div>
+            <small>${l.timestamp}</small>
+          </li>`;
+            });
+        }
+
+        async function loadRules() {
+            const rules = await (await fetch("/logs/rules")).json();
+            document.getElementById("rulesText").textContent =
+                "Active blocks: " + rules.map(r => `${r.keyword} (${r.category})`).join(", ");
+        }
+
+        async function addPC() {
+            await fetch("/computers/", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    pc_name: document.getElementById("pcName").value,
+                    lab_room: document.getElementById("labRoom").value
+                })
+            });
+            document.getElementById("pcName").value = "";
+            refreshAll();
+        }
+
+        async function resetPC(id) {
+            await fetch(`/computers/${id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ status: "Available", current_student: null })
+            });
+            refreshAll();
+        }
+
+        async function deletePC(id) {
+            await fetch(`/computers/${id}`, { method: "DELETE" });
+            refreshAll();
+        }
+
+        async function logActivity() {
+            const pcId = document.getElementById("pcSelect").value;
+            if (!pcId) return alert("Add a lab computer first!");
+
+            await fetch("/logs/", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    computer_id: parseInt(pcId),
+                    student_name: document.getElementById("studentName").value,
+                    student_class: document.getElementById("studentClass").value,
+                    app_or_url: document.getElementById("appUrl").value
+                })
+            });
+            document.getElementById("appUrl").value = "";
+            refreshAll();
+        }
+
+        async function addRule() {
+            await fetch("/logs/rules", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    keyword: document.getElementById("ruleKeyword").value,
+                    category: document.getElementById("ruleCategory").value || "Misuse"
+                })
+            });
+            document.getElementById("ruleKeyword").value = "";
+            loadRules();
+        }
+
+        refreshAll();
+    </script>
+</body>
+
+</html>
